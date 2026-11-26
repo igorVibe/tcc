@@ -18,6 +18,7 @@ const linkRoverModal = document.getElementById("linkRoverModal");
 const linkRoverForm = document.getElementById("linkRoverForm");
 const newRoverId = document.getElementById("newRoverId");
 const newRoverName = document.getElementById("newRoverName");
+const newRoverEquipe = document.getElementById("newRoverEquipe");
 const linkRoverMessage = document.getElementById("linkRoverMessage");
 const cancelLinkRoverButton = document.getElementById("cancelLinkRoverButton");
 const confirmLinkRoverButton = document.getElementById("confirmLinkRoverButton");
@@ -48,6 +49,35 @@ function extrairLista(resultado, recurso) {
     if (Array.isArray(resultado)) return resultado;
     if (resultado && Array.isArray(resultado.results)) return resultado.results;
     throw new Error(`A API retornou uma lista de ${recurso} em formato inesperado.`);
+}
+
+async function carregarEquipesParaCadastro(token) {
+    newRoverEquipe.disabled = true;
+    newRoverEquipe.replaceChildren(new Option("Carregando equipes...", ""));
+
+    const response = await fetch(`${API_URL}/equipes/`, {
+        method: "GET",
+        headers: headersComToken(token)
+    });
+
+    if (response.status === 401) {
+        redirecionarParaLogin();
+        return;
+    }
+    if (!response.ok) {
+        throw new Error(`Não foi possível carregar as equipes (HTTP ${response.status}).`);
+    }
+
+    const equipes = extrairLista(await response.json(), "equipes");
+    newRoverEquipe.replaceChildren(new Option("Selecione uma equipe", ""));
+    equipes.forEach(equipe => {
+        newRoverEquipe.add(new Option(equipe.name, String(equipe.id)));
+    });
+    newRoverEquipe.disabled = equipes.length === 0;
+
+    if (equipes.length === 0) {
+        mostrarMensagem(linkRoverMessage, "Nenhuma equipe cadastrada. Crie uma equipe antes de cadastrar o rover.", "error");
+    }
 }
 
 function valorNumerico(valor) {
@@ -417,10 +447,27 @@ function formatarErroCadastro(dados, status) {
     return `Não foi possível cadastrar o rover (HTTP ${status}).`;
 }
 
-linkRoverButton.addEventListener("click", () => {
+linkRoverButton.addEventListener("click", async () => {
     linkRoverForm.reset();
     mostrarMensagem(linkRoverMessage, "");
     linkRoverModal.showModal();
+
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+        window.location.href = "login.html";
+        return;
+    }
+
+    try {
+        await carregarEquipesParaCadastro(token);
+    } catch (error) {
+        console.error("Erro ao carregar equipes para cadastro:", error);
+        mostrarMensagem(
+            linkRoverMessage,
+            error instanceof Error ? error.message : "Não foi possível carregar as equipes.",
+            "error"
+        );
+    }
 });
 
 cancelLinkRoverButton.addEventListener("click", () => {
@@ -451,12 +498,17 @@ linkRoverForm.addEventListener("submit", async evento => {
         return;
     }
 
-    const payload = { id_rover: newRoverId.value, nome: newRoverName.value };
+    const payload = {
+        id_rover: newRoverId.value,
+        nome: newRoverName.value,
+        equipe: Number(newRoverEquipe.value)
+    };
     cadastroEmAndamento = true;
     linkRoverForm.setAttribute("aria-busy", "true");
     const controles = [
         newRoverId,
         newRoverName,
+        newRoverEquipe,
         confirmLinkRoverButton,
         cancelLinkRoverButton,
         linkRoverButton,

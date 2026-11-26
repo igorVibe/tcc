@@ -128,6 +128,12 @@
                 <label for="newRoverName">Nome</label>
                 <input id="newRoverName" name="nome" type="text" required maxlength="100" placeholder="Nome do rover">
             </div>
+            <div class="field">
+                <label for="newRoverEquipe">Equipe</label>
+                <select id="newRoverEquipe" name="equipe" required disabled>
+                    <option value="">Selecione uma equipe</option>
+                </select>
+            </div>
             <div id="linkRoverMessage" class="message" role="status" aria-live="polite"></div>
             <div class="rover-actions">
                 <button id="cancelLinkRoverButton" type="button" class="secondary-button">Cancelar</button>

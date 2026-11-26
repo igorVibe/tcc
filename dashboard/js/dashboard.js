@@ -14,6 +14,7 @@ if (!token) {
 // Elementos do HTML
 const roverSelect = document.getElementById("roverSelect");
 const selectedRover = document.getElementById("selectedRover");
+let bateriaTelemetria = null;
 
 
 // ========================================
@@ -188,6 +189,10 @@ async function carregarTelemetria(idRover) {
         const telemetrias =
             resultado.results || resultado;
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
 
         // ========================================
         // VERIFICAR SE EXISTEM TELEMETRIAS
@@ -225,6 +230,11 @@ async function carregarTelemetria(idRover) {
 
         document.getElementById("roverConnectionStatus").textContent =
             "Dados recebidos";
+
+        bateriaTelemetria = ultima.bateria ?? null;
+        if (bateriaTelemetria !== null) {
+            atualizarBateria(bateriaTelemetria);
+        }
 
 
         console.log(
@@ -314,7 +324,11 @@ async function carregarTelemetria(idRover) {
         if (airQuality) {
 
             airQuality.textContent =
-                ultima.qualidade_ar ?? "--";
+                ultima.chuva == null
+                    ? "--"
+                    : ultima.chuva
+                        ? "Sim"
+                        : "Não";
 
         }
 
@@ -493,9 +507,13 @@ async function atualizarRoverSelecionado() {
 
         const rover = await response.json();
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
         console.log("🔋 Dados do Rover atualizados:", rover);
 
-        atualizarBateria(rover.bateria);
+        atualizarBateria(bateriaTelemetria ?? rover.bateria);
 
     } catch (error) {
 
@@ -523,6 +541,7 @@ roverSelect.addEventListener(
             "selected_rover",
             idRover
         );
+        bateriaTelemetria = null;
 
 
         selectedRover.textContent =
@@ -538,6 +557,10 @@ roverSelect.addEventListener(
         document.getElementById("temperature").textContent = "--";
         document.getElementById("airQuality").textContent = "--";
         document.getElementById("rssiValue").textContent = "-- dBm";
+        atualizarBateria(null);
+        limparGraficos();
+        ultimoTotalTelemetrias = 0;
+        ultimaDataHoraTelemetria = null;
         limparPosicaoMapa();
 
 
@@ -576,6 +599,10 @@ roverSelect.addEventListener(
 
 
             const rover = await response.json();
+
+            if (idRover !== roverSelect.value) {
+                return;
+            }
 
             console.log("Rover selecionado:", rover);
 
@@ -704,6 +731,7 @@ let airQualityChart = null;
 let miniCharts = {};
 let chartPeriodHours = 24;
 let ultimoTotalTelemetrias = 0;
+let ultimaDataHoraTelemetria = null;
 
 function limparGraficos() {
     [
@@ -757,16 +785,24 @@ async function carregarGraficos(idRover) {
         const telemetrias =
             resultado.results || resultado;
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
 
         if (!telemetrias || telemetrias.length === 0) {
-
             limparGraficos();
+            ultimoTotalTelemetrias = 0;
+            ultimaDataHoraTelemetria = null;
             console.log(
                 "Nenhuma telemetria encontrada para os gráficos."
             );
 
             return;
         }
+
+        ultimoTotalTelemetrias = telemetrias.length;
+        ultimaDataHoraTelemetria = telemetrias[0].data_hora;
 
 
         // A API retorna da mais recente
@@ -1361,14 +1397,20 @@ async function atualizarGraficosAutomaticamente() {
         const telemetrias =
             resultado.results || resultado;
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
         if (!telemetrias || telemetrias.length === 0) {
             return;
         }
 
-        // Verifica se chegaram novas telemetrias
+        const dataHoraMaisRecente = telemetrias[0].data_hora;
+
+        // Detecta novos registros mesmo quando a quantidade total não muda.
         if (
-            telemetrias.length !==
-            ultimoTotalTelemetrias
+            telemetrias.length !== ultimoTotalTelemetrias
+            || dataHoraMaisRecente !== ultimaDataHoraTelemetria
         ) {
 
             console.log(
@@ -1377,6 +1419,8 @@ async function atualizarGraficosAutomaticamente() {
 
             ultimoTotalTelemetrias =
                 telemetrias.length;
+            ultimaDataHoraTelemetria =
+                dataHoraMaisRecente;
 
             carregarGraficos(idRover);
         }

@@ -1,3 +1,4 @@
+from django.contrib.auth.models import Group
 from django.db import models
 
 class Rover(models.Model):
@@ -5,6 +6,12 @@ class Rover(models.Model):
     nome = models.CharField(max_length=100)
     bateria = models.FloatField(default=100.0)
     ultima_conexao = models.DateTimeField(auto_now=True)
+    equipe = models.ForeignKey(
+        Group,
+        on_delete=models.PROTECT,
+        related_name='rovers',
+        null=True,
+    )
 
     def __str__(self):
         return self.nome
@@ -27,6 +34,12 @@ class Telemetria(models.Model):
     
     # LoRa
     sinal_lora_rssi = models.IntegerField(null=True, blank=True) # dBm
+
+    # Energia e solo
+    bateria = models.FloatField(null=True, blank=True)
+    estado_solo = models.CharField(max_length=100, null=True, blank=True)
+    chuva = models.BooleanField(null=True, blank=True)
+    leitura_chuva = models.IntegerField(null=True, blank=True)
     
     data_hora = models.DateTimeField(auto_now_add=True)
 

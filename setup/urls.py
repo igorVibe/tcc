@@ -22,12 +22,17 @@ from rest_framework.routers import DefaultRouter
 from drf_yasg.views import get_schema_view
 from drf_yasg import openapi
 
-from api_rover.api.viewsets import RoverViewSet, TelemetriaViewSet
+from api_rover.api.viewsets import EquipeViewSet, RoverViewSet, TelemetriaViewSet
 
 from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
     TokenRefreshView,
 )
+from rest_framework_simplejwt.views import TokenViewBase
+from api_rover.auth import RoverTokenObtainPairSerializer
+
+
+class RoverTokenObtainPairView(TokenViewBase):
+    serializer_class = RoverTokenObtainPairSerializer
 
 security_definitions = {
     'Bearer': {
@@ -53,6 +58,7 @@ schema_view = get_schema_view(
 router = DefaultRouter()
 
 router.register(r'rovers', RoverViewSet)
+router.register(r'equipes', EquipeViewSet, basename='equipe')
 router.register(r'telemetrias', TelemetriaViewSet)
 
 
@@ -73,6 +79,6 @@ urlpatterns = [
         name='schema-redoc'
     ),
 
-    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/', RoverTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 ]
