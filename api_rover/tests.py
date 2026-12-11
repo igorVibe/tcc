@@ -65,6 +65,33 @@ class RoverApiTests(APITestCase):
         self.assertEqual(refresh_response.status_code, status.HTTP_200_OK)
         self.assertIn('access', refresh_response.data)
 
+    def test_account_mode_is_resolved_from_the_authenticated_user(self):
+        endpoint = reverse('account-mode')
+        self.assertEqual(
+            self.client.get(endpoint).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        users = get_user_model()
+        igor = users.objects.create_user(username='Igor', password=self.password)
+        tcc26 = users.objects.create_user(username='tcc26', password=self.password)
+
+        self.authenticate_as(igor)
+        igor_response = self.client.get(endpoint)
+        self.assertEqual(igor_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            igor_response.data,
+            {'username': 'Igor', 'demo_mode': False},
+        )
+
+        self.authenticate_as(tcc26)
+        tcc26_response = self.client.get(endpoint)
+        self.assertEqual(tcc26_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            tcc26_response.data,
+            {'username': 'tcc26', 'demo_mode': True},
+        )
+
     def test_rover_and_telemetry_endpoints_reject_unauthenticated_requests(self):
         self.assertEqual(
             self.client.get(reverse('rover-list')).status_code,

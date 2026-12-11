@@ -48,6 +48,8 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 // ========================================
 
 let roverMarker = null;
+let demoMode = false;
+let accountModeReady = false;
 
 
 // ========================================
@@ -57,6 +59,10 @@ let roverMarker = null;
 async function carregarRovers() {
 
     try {
+
+        const accountMode = await window.roverAccountMode;
+        demoMode = accountMode.demoMode;
+        accountModeReady = true;
 
         const response = await fetch(`${API_URL}/rovers/`, {
             headers: {
@@ -152,6 +158,24 @@ async function carregarRovers() {
 // ========================================
 
 async function carregarLocalizacao(idRover) {
+    if (!accountModeReady) {
+        try {
+            const accountMode = await window.roverAccountMode;
+            demoMode = accountMode.demoMode;
+            accountModeReady = true;
+        } catch (error) {
+            console.error("Não foi possível confirmar a conta:", error);
+            locationStatus.textContent =
+                "Não foi possível confirmar a conta. A localização não foi carregada.";
+            locationStatus.dataset.state = "error";
+            return;
+        }
+    }
+
+    if (demoMode) {
+        mostrarLocalizacaoDemonstrativa(idRover);
+        return;
+    }
 
     if (!idRover) {
         limparLocalizacao();
@@ -318,6 +342,44 @@ async function carregarLocalizacao(idRover) {
 
     }
 
+}
+
+function mostrarLocalizacaoDemonstrativa(idRover) {
+    limparLocalizacao();
+    roverName.textContent = obterNomeRover(idRover) || idRover || "--";
+    latitudeElement.textContent = "Não exibida";
+    longitudeElement.textContent = "Não exibida";
+    lastUpdate.textContent = "Não exibida";
+    coordinates.innerHTML =
+        "Latitude: não exibida neste modo<br>" +
+        "Longitude: não exibida neste modo";
+    locationStatus.textContent =
+        "Modo demonstrativo: nenhuma posição está sendo exibida.";
+    locationStatus.dataset.state = "unavailable";
+    refreshLocationButton.disabled = true;
+
+    const positionNote = document.querySelector(".position-note span:last-child");
+    if (positionNote) {
+        positionNote.textContent =
+            "O marcador será exibido quando uma telemetria real trouxer coordenadas válidas.";
+    }
+
+    window.addDemoBanner(
+        document.querySelector(".main-content"),
+        "Esta tela explica a apresentação da localização, sem coordenadas ou marcadores fictícios."
+    );
+    window.addDemoExplanation(
+        document.querySelector(".position-panel"),
+        "Latitude, longitude e horário serão preenchidos a partir da última posição recebida do rover."
+    );
+    window.addDemoExplanation(
+        document.getElementById("latitude").parentElement,
+        "Coordenada norte-sul obtida por GPS."
+    );
+    window.addDemoExplanation(
+        document.getElementById("longitude").parentElement,
+        "Coordenada leste-oeste obtida por GPS."
+    );
 }
 
 

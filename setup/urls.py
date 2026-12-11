@@ -22,6 +22,7 @@ from rest_framework.routers import DefaultRouter
 from drf_yasg.views import get_schema_view
 from drf_yasg import openapi
 
+from api_rover.api.account_mode import AccountModeView
 from api_rover.api.viewsets import EquipeViewSet, RoverViewSet, TelemetriaViewSet
 
 from rest_framework_simplejwt.views import (
@@ -81,4 +82,5 @@ urlpatterns = [
 
     path('api/token/', RoverTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/account-mode/', AccountModeView.as_view(), name='account-mode'),
 ]
