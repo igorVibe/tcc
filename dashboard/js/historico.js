@@ -26,6 +26,8 @@ const resumoUmidadeSolo = document.getElementById("resumoUmidadeSolo");
 const resumoUltimaColeta = document.getElementById("resumoUltimaColeta");
 
 let todasTelemetrias = [];
+let demoMode = false;
+let accountModeReady = false;
 
 function formatarNumero(valor, casas = 1) {
     if (valor === null || valor === undefined || valor === "") {
@@ -133,6 +135,10 @@ function atualizarRoverSelecionado() {
 
 async function carregarRovers() {
     try {
+        const accountMode = await window.roverAccountMode;
+        demoMode = accountMode.demoMode;
+        accountModeReady = true;
+
         const response = await fetch(`${API_URL}/rovers/`, {
             method: "GET",
             headers: {
@@ -173,6 +179,10 @@ async function carregarRovers() {
         atualizarRoverSelecionado();
 
         if (rovers.length > 0) {
+            if (demoMode) {
+                mostrarHistoricoDemonstrativo();
+                return;
+            }
             await carregarHistorico();
         } else {
             atualizarResumo([]);
@@ -187,6 +197,24 @@ async function carregarRovers() {
 }
 
 async function carregarHistorico() {
+    if (!accountModeReady) {
+        try {
+            const accountMode = await window.roverAccountMode;
+            demoMode = accountMode.demoMode;
+            accountModeReady = true;
+        } catch (error) {
+            console.error("Não foi possível confirmar a conta:", error);
+            mensagem.textContent =
+                "Não foi possível confirmar a conta. O histórico não foi carregado.";
+            return;
+        }
+    }
+
+    if (demoMode) {
+        mostrarHistoricoDemonstrativo();
+        return;
+    }
+
     const idRover = roverSelect.value;
 
     if (!idRover) {
@@ -236,7 +264,53 @@ async function carregarHistorico() {
     }
 }
 
+function mostrarHistoricoDemonstrativo() {
+    todasTelemetrias = [];
+    resumoRegistros.textContent = "Não exibido";
+    resumoTemperatura.textContent = "Não exibida";
+    resumoUmidadeSolo.textContent = "Não exibida";
+    resumoUltimaColeta.textContent = "Não exibida";
+    totalRegistros.textContent = "Nenhuma leitura exibida";
+    mensagem.textContent =
+        "Modo demonstrativo: esta tela não apresenta valores de telemetria.";
+
+    historicoBody.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 8;
+    cell.className = "demo-reading-placeholder";
+    cell.textContent =
+        "Esta apresentação não consulta nem exibe registros. Em operação, o histórico será preenchido com telemetrias recebidas e armazenadas.";
+    row.appendChild(cell);
+    historicoBody.appendChild(row);
+
+    [
+        dataInicial,
+        dataFinal,
+        filtrarButton,
+        limparButton,
+        atualizarButton,
+        buscaRegistros
+    ].forEach(control => {
+        control.disabled = true;
+    });
+
+    window.addDemoBanner(
+        document.querySelector(".main-content"),
+        "O histórico demonstra como as coletas serão consultadas, sem inserir ou apresentar registros fictícios."
+    );
+    window.addDemoExplanation(
+        document.querySelector(".filter-intro > div"),
+        "Os filtros por data poderão localizar registros depois que telemetrias reais forem armazenadas."
+    );
+}
+
 function aplicarFiltros() {
+    if (demoMode) {
+        mostrarHistoricoDemonstrativo();
+        return;
+    }
+
     const inicio = dataInicial.value
         ? new Date(`${dataInicial.value}T00:00:00`)
         : null;

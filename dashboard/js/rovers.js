@@ -18,6 +18,7 @@ const linkRoverModal = document.getElementById("linkRoverModal");
 const linkRoverForm = document.getElementById("linkRoverForm");
 const newRoverId = document.getElementById("newRoverId");
 const newRoverName = document.getElementById("newRoverName");
+const newRoverEquipe = document.getElementById("newRoverEquipe");
 const linkRoverMessage = document.getElementById("linkRoverMessage");
 const cancelLinkRoverButton = document.getElementById("cancelLinkRoverButton");
 const confirmLinkRoverButton = document.getElementById("confirmLinkRoverButton");
@@ -25,6 +26,7 @@ const confirmLinkRoverButton = document.getElementById("confirmLinkRoverButton")
 let roversData = [];
 let carregamentoAtual = null;
 let cadastroEmAndamento = false;
+let demoMode = false;
 
 function headersComToken(token) {
     return {
@@ -48,6 +50,35 @@ function extrairLista(resultado, recurso) {
     if (Array.isArray(resultado)) return resultado;
     if (resultado && Array.isArray(resultado.results)) return resultado.results;
     throw new Error(`A API retornou uma lista de ${recurso} em formato inesperado.`);
+}
+
+async function carregarEquipesParaCadastro(token) {
+    newRoverEquipe.disabled = true;
+    newRoverEquipe.replaceChildren(new Option("Carregando equipes...", ""));
+
+    const response = await fetch(`${API_URL}/equipes/`, {
+        method: "GET",
+        headers: headersComToken(token)
+    });
+
+    if (response.status === 401) {
+        redirecionarParaLogin();
+        return;
+    }
+    if (!response.ok) {
+        throw new Error(`Não foi possível carregar as equipes (HTTP ${response.status}).`);
+    }
+
+    const equipes = extrairLista(await response.json(), "equipes");
+    newRoverEquipe.replaceChildren(new Option("Selecione uma equipe", ""));
+    equipes.forEach(equipe => {
+        newRoverEquipe.add(new Option(equipe.name, String(equipe.id)));
+    });
+    newRoverEquipe.disabled = equipes.length === 0;
+
+    if (equipes.length === 0) {
+        mostrarMensagem(linkRoverMessage, "Nenhuma equipe cadastrada. Crie uma equipe antes de cadastrar o rover.", "error");
+    }
 }
 
 function valorNumerico(valor) {
@@ -102,6 +133,9 @@ async function buscarRovers() {
         return;
     }
 
+    const accountMode = await window.roverAccountMode;
+    demoMode = accountMode.demoMode;
+
     roversContainer.setAttribute("aria-busy", "true");
     roversContainer.innerHTML = '<div class="loading" aria-live="polite">Carregando rovers e telemetrias...</div>';
 
@@ -119,6 +153,30 @@ async function buscarRovers() {
     }
 
     const listaRovers = extrairLista(await response.json(), "rovers");
+    if (demoMode) {
+        linkRoverButton.hidden = true;
+        statusFilter.disabled = true;
+        statusFilter.value = "all";
+        sortOrder.disabled = true;
+        window.addDemoBanner(
+            document.querySelector(".main-content"),
+            "A lista mostra apenas os rovers cadastrados. Nenhuma telemetria, conexão ou bateria fictícia é apresentada."
+        );
+        mostrarMensagem(
+            pageMessage,
+            "Modo demonstrativo: os campos serão explicados sem consultar leituras de sensores.",
+            "info"
+        );
+        roversData = listaRovers.map(rover => ({
+            rover,
+            telemetria: null,
+            erroTelemetria: false
+        }));
+        atualizarResumo();
+        renderizarRovers();
+        return;
+    }
+
     if (listaRovers.length === 0) {
         roversData = [];
         atualizarResumo();
@@ -187,6 +245,13 @@ function carregarRovers() {
 
 function atualizarResumo() {
     totalRovers.textContent = String(roversData.length);
+    if (demoMode) {
+        connectedRovers.textContent = "Não verificado";
+        offlineRovers.textContent = "Não verificado";
+        averageBattery.textContent = "Não exibida";
+        return;
+    }
+
     connectedRovers.textContent = String(
         roversData.filter(item => !item.erroTelemetria && item.telemetria).length
     );
@@ -203,6 +268,9 @@ function atualizarResumo() {
 }
 
 function obterStatus(item) {
+    if (demoMode) {
+        return { rotulo: "Modo demonstrativo", classe: "unknown", filtro: "unknown" };
+    }
     if (item.erroTelemetria) return { rotulo: "Não verificado", classe: "unknown", filtro: "unknown" };
     if (item.telemetria) return { rotulo: "Com telemetria", classe: "online", filtro: "connected" };
     return { rotulo: "Sem telemetria", classe: "offline", filtro: "offline" };
@@ -241,6 +309,13 @@ function escaparHtml(valor) {
 
 function ordenarRovers(itens) {
     const ordenacao = sortOrder.value;
+    if (demoMode) {
+        const direcao = ordenacao === "name-desc" ? -1 : 1;
+        return itens.sort((a, b) =>
+            direcao * String(a.rover.nome).localeCompare(String(b.rover.nome), "pt-BR")
+        );
+    }
+
     return itens.sort((a, b) => {
         if (ordenacao === "name-desc") {
             return String(b.rover.nome).localeCompare(String(a.rover.nome), "pt-BR");
@@ -274,11 +349,18 @@ function renderizarRovers() {
     resultCount.textContent = `${filtrados.length} ${filtrados.length === 1 ? "rover" : "rovers"}`;
 
     if (roversData.length === 0) {
-        roversContainer.innerHTML = '<div class="empty-state">Nenhum rover cadastrado. Use “Vincular rover” para adicionar um equipamento.</div>';
+        roversContainer.innerHTML = demoMode
+            ? '<div class="empty-state">Nenhum rover cadastrado para apresentar.</div>'
+            : '<div class="empty-state">Nenhum rover cadastrado. Use “Vincular rover” para adicionar um equipamento.</div>';
         return;
     }
     if (filtrados.length === 0) {
         roversContainer.innerHTML = '<div class="empty-state">Nenhum rover corresponde à busca e aos filtros selecionados.</div>';
+        return;
+    }
+
+    if (demoMode) {
+        renderizarRoversDemonstrativos(filtrados);
         return;
     }
 
@@ -348,7 +430,55 @@ function renderizarRovers() {
     });
 }
 
+function renderizarRoversDemonstrativos(itens) {
+    roversContainer.innerHTML = ordenarRovers(itens).map(item => {
+        const rover = item.rover;
+        return `
+            <article class="rover-card">
+                <div class="rover-card-header">
+                    <img class="rover-image" src="imgs/rover01.png" alt="" loading="lazy">
+                    <div class="rover-heading">
+                        <h3>${escaparHtml(rover.nome)}</h3>
+                        <small>${escaparHtml(rover.id_rover)}</small>
+                        <span class="rover-status unknown">Modo demonstrativo</span>
+                    </div>
+                </div>
+                <div class="rover-info">
+                    <div class="rover-info-item">
+                        <span>Conexão</span>
+                        <strong>Será indicada após uma telemetria real.</strong>
+                    </div>
+                    <div class="rover-info-item">
+                        <span>Bateria</span>
+                        <strong>Será exibida quando informada pelo equipamento.</strong>
+                    </div>
+                    <div class="rover-info-item">
+                        <span>Última telemetria</span>
+                        <strong>Nenhuma leitura exibida neste modo.</strong>
+                    </div>
+                    <div class="rover-info-item">
+                        <span>Localização</span>
+                        <strong>Será apresentada a partir das coordenadas recebidas.</strong>
+                    </div>
+                </div>
+                <div class="rover-card-actions">
+                    <button type="button" class="primary-button rover-details-button" data-rover-id="${escaparHtml(rover.id_rover)}">Ver explicação</button>
+                </div>
+            </article>
+        `;
+    }).join("");
+
+    roversContainer.querySelectorAll(".rover-details-button").forEach(button => {
+        button.addEventListener("click", () => {
+            localStorage.setItem("selected_rover", button.dataset.roverId);
+            window.location.href = "index.html";
+        });
+    });
+}
+
 async function excluirRover(rover, button) {
+    if (demoMode) return;
+
     const confirmado = window.confirm(
         `Deseja excluir o rover "${rover.nome}" (${rover.id_rover})? ` +
         "As telemetrias associadas a ele também serão excluídas."
@@ -417,10 +547,35 @@ function formatarErroCadastro(dados, status) {
     return `Não foi possível cadastrar o rover (HTTP ${status}).`;
 }
 
-linkRoverButton.addEventListener("click", () => {
+linkRoverButton.addEventListener("click", async () => {
+    try {
+        if ((await window.roverAccountMode).demoMode) return;
+    } catch (error) {
+        console.error("Não foi possível confirmar a conta:", error);
+        mostrarMensagem(pageMessage, "Não foi possível confirmar a conta. Nenhuma alteração foi feita.", "error");
+        return;
+    }
+
     linkRoverForm.reset();
     mostrarMensagem(linkRoverMessage, "");
     linkRoverModal.showModal();
+
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+        window.location.href = "login.html";
+        return;
+    }
+
+    try {
+        await carregarEquipesParaCadastro(token);
+    } catch (error) {
+        console.error("Erro ao carregar equipes para cadastro:", error);
+        mostrarMensagem(
+            linkRoverMessage,
+            error instanceof Error ? error.message : "Não foi possível carregar as equipes.",
+            "error"
+        );
+    }
 });
 
 cancelLinkRoverButton.addEventListener("click", () => {
@@ -436,6 +591,13 @@ linkRoverModal.addEventListener("close", () => linkRoverButton.focus());
 linkRoverForm.addEventListener("submit", async evento => {
     evento.preventDefault();
     if (cadastroEmAndamento) return;
+    try {
+        if ((await window.roverAccountMode).demoMode) return;
+    } catch (error) {
+        console.error("Não foi possível confirmar a conta:", error);
+        mostrarMensagem(linkRoverMessage, "Não foi possível confirmar a conta. Nenhuma alteração foi feita.", "error");
+        return;
+    }
 
     newRoverId.value = newRoverId.value.trim();
     newRoverName.value = newRoverName.value.trim();
@@ -451,12 +613,17 @@ linkRoverForm.addEventListener("submit", async evento => {
         return;
     }
 
-    const payload = { id_rover: newRoverId.value, nome: newRoverName.value };
+    const payload = {
+        id_rover: newRoverId.value,
+        nome: newRoverName.value,
+        equipe: Number(newRoverEquipe.value)
+    };
     cadastroEmAndamento = true;
     linkRoverForm.setAttribute("aria-busy", "true");
     const controles = [
         newRoverId,
         newRoverName,
+        newRoverEquipe,
         confirmLinkRoverButton,
         cancelLinkRoverButton,
         linkRoverButton,

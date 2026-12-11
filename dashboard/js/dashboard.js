@@ -14,6 +14,9 @@ if (!token) {
 // Elementos do HTML
 const roverSelect = document.getElementById("roverSelect");
 const selectedRover = document.getElementById("selectedRover");
+let bateriaTelemetria = null;
+let demoMode = false;
+let accountModeReady = false;
 
 
 // ========================================
@@ -23,6 +26,10 @@ const selectedRover = document.getElementById("selectedRover");
 async function carregarRovers() {
 
     try {
+
+        const accountMode = await window.roverAccountMode;
+        demoMode = accountMode.demoMode;
+        accountModeReady = true;
 
         const response = await fetch(`${API_URL}/rovers/`, {
 
@@ -107,6 +114,11 @@ async function carregarRovers() {
     selectedRover.textContent =
         `${roverSelecionado.id_rover} - ${roverSelecionado.nome}`;
 
+    if (demoMode) {
+        mostrarDashboardDemonstrativo(roverSelecionado);
+        return;
+    }
+
     // Atualiza bateria
     atualizarBateria(
         roverSelecionado.bateria
@@ -131,6 +143,87 @@ async function carregarRovers() {
 
     }
 
+}
+
+function mostrarDashboardDemonstrativo(rover) {
+    window.addDemoBanner(
+        document.querySelector(".main-content"),
+        "Esta conta apresenta a finalidade dos indicadores sem exibir telemetrias ou valores de sensores."
+    );
+
+    selectedRover.textContent = `${rover.id_rover} - ${rover.nome}`;
+    document.getElementById("roverConnectionStatus").textContent =
+        "Nenhuma leitura exibida";
+    document.getElementById("lastUpdate").textContent = "Não exibida";
+    document.getElementById("rssiValue").textContent = "Não exibido";
+    document.getElementById("latitude").textContent = "Não exibida";
+    document.getElementById("longitude").textContent = "Não exibida";
+    document.getElementById("batteryValue").textContent = "Não exibida";
+
+    window.addDemoExplanation(
+        document.getElementById("roverConnectionStatus").parentElement,
+        "O status de conexão será apresentado quando o equipamento enviar telemetria."
+    );
+    window.addDemoExplanation(
+        document.getElementById("batteryValue").parentElement,
+        "A carga da bateria será exibida quando vier informada pelo rover."
+    );
+    window.addDemoExplanation(
+        document.getElementById("rssiValue").parentElement,
+        "O RSSI representa a intensidade do sinal de rádio recebido."
+    );
+    window.addDemoExplanation(
+        document.getElementById("lastUpdate").parentElement,
+        "O horário será associado à última telemetria recebida."
+    );
+
+    const indicadores = [
+        ["soilHumidity", "A umidade do solo indica a água disponível para as plantas."],
+        ["airHumidity", "A umidade do ar descreve a quantidade de vapor de água no ambiente."],
+        ["temperature", "A temperatura do ar é registrada em graus Celsius."],
+        ["airQuality", "A presença de chuva será informada conforme a leitura recebida."]
+    ];
+    indicadores.forEach(([id, description]) => {
+        const value = document.getElementById(id);
+        value.textContent = "Não exibida";
+        const card = value.closest(".sensor-card");
+        const unit = card.querySelector(".sensor-value small");
+        if (unit) {
+            unit.hidden = true;
+        }
+        window.addDemoExplanation(card, description);
+    });
+
+    document.querySelectorAll(".mini-chart-container").forEach(container => {
+        const canvas = container.querySelector("canvas");
+        if (canvas) {
+            canvas.hidden = true;
+        }
+        window.addDemoExplanation(
+            container,
+            "Este gráfico será preenchido com as leituras recebidas ao longo do tempo."
+        );
+    });
+
+    document.querySelectorAll(".chart-container").forEach(container => {
+        const canvas = container.querySelector("canvas");
+        if (canvas) {
+            canvas.hidden = true;
+        }
+        window.addDemoExplanation(
+            container,
+            "A série histórica aparecerá após o recebimento de telemetrias reais."
+        );
+    });
+    document.querySelectorAll(".period-filter").forEach(button => {
+        button.disabled = true;
+    });
+
+    limparPosicaoMapa();
+    window.addDemoExplanation(
+        document.querySelector(".map-panel"),
+        "O marcador será posicionado quando uma telemetria válida fornecer latitude e longitude."
+    );
 }
 
 
@@ -188,6 +281,10 @@ async function carregarTelemetria(idRover) {
         const telemetrias =
             resultado.results || resultado;
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
 
         // ========================================
         // VERIFICAR SE EXISTEM TELEMETRIAS
@@ -225,6 +322,11 @@ async function carregarTelemetria(idRover) {
 
         document.getElementById("roverConnectionStatus").textContent =
             "Dados recebidos";
+
+        bateriaTelemetria = ultima.bateria ?? null;
+        if (bateriaTelemetria !== null) {
+            atualizarBateria(bateriaTelemetria);
+        }
 
 
         console.log(
@@ -314,7 +416,11 @@ async function carregarTelemetria(idRover) {
         if (airQuality) {
 
             airQuality.textContent =
-                ultima.qualidade_ar ?? "--";
+                ultima.chuva == null
+                    ? "--"
+                    : ultima.chuva
+                        ? "Sim"
+                        : "Não";
 
         }
 
@@ -493,9 +599,13 @@ async function atualizarRoverSelecionado() {
 
         const rover = await response.json();
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
         console.log("🔋 Dados do Rover atualizados:", rover);
 
-        atualizarBateria(rover.bateria);
+        atualizarBateria(bateriaTelemetria ?? rover.bateria);
 
     } catch (error) {
 
@@ -516,13 +626,30 @@ roverSelect.addEventListener(
     "change",
     async function () {
 
+        let accountMode;
+        try {
+            accountMode = await window.roverAccountMode;
+        } catch (error) {
+            console.error("Não foi possível confirmar a conta:", error);
+            return;
+        }
+        demoMode = accountMode.demoMode;
+        accountModeReady = true;
+
         const idRover =
             this.value;
-
         localStorage.setItem(
             "selected_rover",
             idRover
         );
+
+        if (demoMode) {
+            selectedRover.textContent =
+                this.options[this.selectedIndex].textContent;
+            return;
+        }
+
+        bateriaTelemetria = null;
 
 
         selectedRover.textContent =
@@ -538,6 +665,10 @@ roverSelect.addEventListener(
         document.getElementById("temperature").textContent = "--";
         document.getElementById("airQuality").textContent = "--";
         document.getElementById("rssiValue").textContent = "-- dBm";
+        atualizarBateria(null);
+        limparGraficos();
+        ultimoTotalTelemetrias = 0;
+        ultimaDataHoraTelemetria = null;
         limparPosicaoMapa();
 
 
@@ -576,6 +707,10 @@ roverSelect.addEventListener(
 
 
             const rover = await response.json();
+
+            if (idRover !== roverSelect.value) {
+                return;
+            }
 
             console.log("Rover selecionado:", rover);
 
@@ -616,6 +751,10 @@ roverSelect.addEventListener(
 
 document.querySelectorAll(".period-filter").forEach(button => {
     button.addEventListener("click", () => {
+        if (!accountModeReady || demoMode) {
+            return;
+        }
+
         chartPeriodHours = Number(button.dataset.period);
         document.querySelectorAll(".period-filter").forEach(filter => {
             filter.setAttribute(
@@ -663,6 +802,10 @@ carregarRovers();
 
 setInterval(() => {
 
+    if (!accountModeReady || demoMode) {
+        return;
+    }
+
     console.log("⏱️ Intervalo de 5 segundos funcionando!");
 
     const idRover = roverSelect.value;
@@ -704,6 +847,7 @@ let airQualityChart = null;
 let miniCharts = {};
 let chartPeriodHours = 24;
 let ultimoTotalTelemetrias = 0;
+let ultimaDataHoraTelemetria = null;
 
 function limparGraficos() {
     [
@@ -757,16 +901,24 @@ async function carregarGraficos(idRover) {
         const telemetrias =
             resultado.results || resultado;
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
 
         if (!telemetrias || telemetrias.length === 0) {
-
             limparGraficos();
+            ultimoTotalTelemetrias = 0;
+            ultimaDataHoraTelemetria = null;
             console.log(
                 "Nenhuma telemetria encontrada para os gráficos."
             );
 
             return;
         }
+
+        ultimoTotalTelemetrias = telemetrias.length;
+        ultimaDataHoraTelemetria = telemetrias[0].data_hora;
 
 
         // A API retorna da mais recente
@@ -1361,14 +1513,20 @@ async function atualizarGraficosAutomaticamente() {
         const telemetrias =
             resultado.results || resultado;
 
+        if (idRover !== roverSelect.value) {
+            return;
+        }
+
         if (!telemetrias || telemetrias.length === 0) {
             return;
         }
 
-        // Verifica se chegaram novas telemetrias
+        const dataHoraMaisRecente = telemetrias[0].data_hora;
+
+        // Detecta novos registros mesmo quando a quantidade total não muda.
         if (
-            telemetrias.length !==
-            ultimoTotalTelemetrias
+            telemetrias.length !== ultimoTotalTelemetrias
+            || dataHoraMaisRecente !== ultimaDataHoraTelemetria
         ) {
 
             console.log(
@@ -1377,6 +1535,8 @@ async function atualizarGraficosAutomaticamente() {
 
             ultimoTotalTelemetrias =
                 telemetrias.length;
+            ultimaDataHoraTelemetria =
+                dataHoraMaisRecente;
 
             carregarGraficos(idRover);
         }

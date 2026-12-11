@@ -484,3 +484,43 @@ button:disabled, input:disabled, select:disabled { opacity: .65; cursor: not-all
     .app-page .panel { padding: 16px; }
     .app-page .status-card strong { font-size: 14px; }
 }
+:root {
+    --demo-border: #b7d8c2;
+    --demo-background: #f0f8f2;
+}
+
+.demo-mode-banner {
+    display: grid;
+    gap: 5px;
+    margin: 0 0 18px;
+    padding: 14px 18px;
+    border: 1px solid var(--demo-border);
+    border-left: 4px solid var(--color-primary, #287a4b);
+    border-radius: 10px;
+    background: var(--demo-background);
+    color: var(--color-text, #22352a);
+}
+
+.demo-mode-banner strong {
+    font-size: 15px;
+}
+
+.demo-mode-banner p,
+.demo-explanation {
+    margin: 0;
+    color: var(--color-text-secondary, #53665b);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.demo-explanation {
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--demo-background);
+}
+
+.demo-mode .demo-reading-placeholder {
+    color: var(--color-text-secondary, #53665b);
+    font-size: 14px;
+    line-height: 1.45;
+}

@@ -1,156 +1,119 @@
+
 import json
-import time
+import os
+import ssl
+import threading
+
 import paho.mqtt.client as mqtt
 
 
-# ========================================
-# CONFIGURAÇÕES
-# ========================================
+MQTT_HOST = os.getenv(
+    "MQTT_BROKER_HOST", "jaragua.lmq.cloudamqp.com"
+)
+MQTT_PORT = int(os.getenv("MQTT_BROKER_PORT", "8883"))
+MQTT_USER = os.getenv("MQTT_USERNAME", "")
+MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
 
-BROKER = "broker.emqx.io"
-PORTA = 1883
-TOPICO = "rover/telemetria"
-
-
-# ========================================
-# TELEMETRIA
-# ========================================
+ROVER_ID = "ROVER-01"
+TOPIC = f"agrotech/rover/{ROVER_ID}/telemetria"
 
 telemetria = {
-
-    "id_rover": "ROVER-01",
-
-    "umidade_solo": 62.5,
-
-    "umidade_ar": 70.2,
-
-    "temperatura_ar": 28.4,
-
-    "qualidade_ar": 85,
-
-    "latitude": -21.2088,
-
-    "longitude": -50.4328,
-
-    "sinal_lora_rssi": -72
+    "rover_id": ROVER_ID,
+    "umidade": 1200,
+    "estado_solo": "SOLO IDEAL",
+    "chuva": False,
+    "leitura_chuva": 3200,
+    "bateria": 82.5,
 }
 
 
-# ========================================
-# CLIENTE MQTT
-# ========================================
-
-client = mqtt.Client(
-    client_id="rover-agrotech-teste-02",
-    protocol=mqtt.MQTTv311
-)
-
-
-# ========================================
-# PROGRAMA
-# ========================================
-
-print()
-print("========================================")
-print("       TESTE MQTT - ROVER AGROTECH")
-print("========================================")
-
-print()
-print(f"🌐 Broker: {BROKER}")
-print(f"🔌 Porta: {PORTA}")
-print(f"📡 Tópico: {TOPICO}")
-print("📡 Protocolo: MQTT 3.1.1")
-print()
-
-
-try:
-
-    # ========================================
-    # CONECTAR
-    # ========================================
-
-    print("🔌 Conectando ao broker...")
-
-    client.connect(
-        BROKER,
-        PORTA,
-        60
-    )
-
-    client.loop_start()
-
-    time.sleep(2)
-
-    print("✅ Conexão realizada!")
-
-    print()
-
-
-    # ========================================
-    # JSON
-    # ========================================
-
-    mensagem = json.dumps(
-        telemetria
-    )
-
-
-    # ========================================
-    # PUBLICAR
-    # ========================================
-
-    print("📤 Enviando telemetria...")
-
-    resultado = client.publish(
-        TOPICO,
-        mensagem,
-        qos=0
-    )
-
-
-    if resultado.rc == mqtt.MQTT_ERR_SUCCESS:
-
-        print("✅ Publicação aceita pelo cliente MQTT.")
-
-    else:
-
-        print("❌ Erro na publicação.")
-
-        print(
-            f"Código: {resultado.rc}"
+def publicar_teste():
+    if not MQTT_USER or not MQTT_PASSWORD:
+        raise ValueError(
+            "Configure MQTT_USERNAME e MQTT_PASSWORD."
         )
 
+    conectado = threading.Event()
+    erro_conexao = []
 
-    print()
-    print("📦 Mensagem:")
-    print(mensagem)
+    client = mqtt.Client(
+        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+        client_id="rover-agrotech-test-publisher",
+        protocol=mqtt.MQTTv311,
+    )
 
-    print()
-    print("⏳ Aguardando 5 segundos...")
+    client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
 
-    time.sleep(5)
+    if MQTT_PORT == 8883:
+        client.tls_set(
+            cert_reqs=ssl.CERT_REQUIRED,
+            tls_version=ssl.PROTOCOL_TLS_CLIENT,
+        )
+
+    def ao_conectar(
+        client, userdata, flags, reason_code, properties
+    ):
+        if reason_code == 0:
+            conectado.set()
+        else:
+            erro_conexao.append(str(reason_code))
+            conectado.set()
+
+    client.on_connect = ao_conectar
+
+    loop_iniciado = False
+
+    try:
+        print(f"Conectando a {MQTT_HOST}:{MQTT_PORT}...")
+        client.connect(MQTT_HOST, MQTT_PORT, keepalive=60)
+
+        client.loop_start()
+        loop_iniciado = True
+
+        if not conectado.wait(timeout=15):
+            raise TimeoutError(
+                "Tempo esgotado aguardando conexao MQTT."
+            )
+
+        if erro_conexao:
+            raise ConnectionError(
+                f"Broker recusou a conexao: {erro_conexao[0]}"
+            )
+
+        mensagem = json.dumps(telemetria)
+
+        resultado = client.publish(
+            TOPIC,
+            mensagem,
+            qos=1,
+        )
+
+        if resultado.rc != mqtt.MQTT_ERR_SUCCESS:
+            raise ConnectionError(
+                f"Falha ao publicar: codigo {resultado.rc}"
+            )
+
+        resultado.wait_for_publish(timeout=10)
+
+        if not resultado.is_published():
+            raise TimeoutError(
+                "A publicacao nao foi confirmada."
+            )
+
+        print("Mensagem de teste publicada!")
+        print(f"Topico: {TOPIC}")
+        print(f"Payload: {mensagem}")
+
+    finally:
+        if loop_iniciado:
+            client.disconnect()
+            client.loop_stop()
+        elif client.is_connected():
+            client.disconnect()
 
 
-    # ========================================
-    # FINALIZA
-    # ========================================
-
-    client.loop_stop()
-
-    client.disconnect()
-
-    print()
-    print("========================================")
-    print("          TESTE FINALIZADO")
-    print("========================================")
-
-
-except Exception as e:
-
-    print()
-    print("========================================")
-    print("❌ ERRO")
-    print("========================================")
-
-    print(type(e).__name__)
-    print(e)
+if __name__ == "__main__":
+    try:
+        publicar_teste()
+    except (ValueError, OSError, ConnectionError, TimeoutError) as error:
+        print(f"Erro no teste MQTT: {error}")

@@ -2,7 +2,7 @@
 @import url("agro.css?v=20261009-6");
 
 /* Compatibilidade: os estilos compartilhados ficam em global.css. */
-@import url("global.css?v=20261009-7");
+@import url("global.css?v=20261126-demo1");
 
 body.dashboard-page {
     --bg-main: var(--color-page);
@@ -192,6 +192,24 @@ body.dashboard-page {
 }
 .dashboard-page .chart-box h3 { color: var(--color-text-secondary); font-size: 13px; }
 .dashboard-page .chart-container { height: 132px; }
+.dashboard-page.demo-mode .sensor-value {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+.dashboard-page.demo-mode .mini-chart-container {
+    height: auto;
+    margin-top: 12px;
+}
+.dashboard-page.demo-mode .chart-container {
+    display: grid;
+    height: auto;
+    min-height: 80px;
+    align-content: center;
+}
+.dashboard-page.demo-mode .status-card .demo-explanation {
+    padding: 0;
+    background: transparent;
+}
 .dashboard-page .coordinates { gap: 9px; }
 .dashboard-page .coordinates div {
     padding: 10px 12px;
